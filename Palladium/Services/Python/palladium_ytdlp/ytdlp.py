@@ -412,15 +412,17 @@ def list_yt_dlp_subtitles(download_url, cookie_file_path=""):
 
     The picker lists what exists instead of guessing from a preset pattern, so
     manual and automatic tracks are reported separately with their formats.
+    Solves site challenges the same way the format picker does, because some
+    extractors only expose captions after the challenge. A shallow retry
+    without challenges then covers sites that never needed them.
     """
     output = TailBuffer()
-    try:
-        yt_dlp = import_yt_dlp_with_plugins()
+    cookie_path = str(cookie_file_path or "").strip()
 
+    def base_options(extra):
         options = {
             **runtime_default_options(),
-            "js_runtimes": {},
-            "extractor_args": PREVIEW_EXTRACTOR_ARGS,
+            **extra,
             "quiet": True,
             "no_warnings": True,
             "skip_download": True,
@@ -429,39 +431,53 @@ def list_yt_dlp_subtitles(download_url, cookie_file_path=""):
             "extract_flat": "in_playlist",
             "nocheckcertificate": True,
         }
-        cookie_path = str(cookie_file_path or "").strip()
         if cookie_path and os.path.isfile(cookie_path):
             options["cookiefile"] = cookie_path
+        return options
 
-        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
-            with embedded_quickjs(), yt_dlp.YoutubeDL(options) as downloader:
-                info = downloader.extract_info(str(download_url).strip(), download=False) or {}
+    attempts = (
+        base_options({}),
+        base_options({"js_runtimes": {}, "extractor_args": PREVIEW_EXTRACTOR_ARGS}),
+    )
 
-        # A playlist has no tracks of its own; its first item is a fair sample
-        # of what the remaining items offer.
-        entries = list(info.get("entries") or []) if info.get("_type") == "playlist" else []
-        source = next((entry for entry in entries if isinstance(entry, dict)), None)
-        if source is None:
-            source = info
+    error_message = None
+    with embedded_quickjs():
+        for index, options in enumerate(attempts):
+            try:
+                yt_dlp = import_yt_dlp_with_plugins()
+                with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+                    with yt_dlp.YoutubeDL(options) as downloader:
+                        info = downloader.extract_info(str(download_url).strip(), download=False) or {}
 
-        return json.dumps({
-            "success": True,
-            "title": str(source.get("title") or info.get("title") or "").strip(),
-            "is_playlist": bool(entries),
-            "tracks": build_subtitle_track_rows(source),
-            "output": output.getvalue(),
-            "error_message": None,
-        })
-    except BaseException as error:
-        traceback.print_exc(file=output)
-        return json.dumps({
-            "success": False,
-            "title": "",
-            "is_playlist": False,
-            "tracks": [],
-            "output": output.getvalue(),
-            "error_message": str(error),
-        })
+                # A playlist has no tracks of its own; its first item is a fair
+                # sample of what the remaining items offer.
+                entries = list(info.get("entries") or []) if info.get("_type") == "playlist" else []
+                source = next((entry for entry in entries if isinstance(entry, dict)), None)
+                if source is None:
+                    source = info
+
+                return json.dumps({
+                    "success": True,
+                    "title": str(source.get("title") or info.get("title") or "").strip(),
+                    "is_playlist": bool(entries),
+                    "tracks": build_subtitle_track_rows(source),
+                    "output": output.getvalue(),
+                    "error_message": None,
+                })
+            except BaseException as error:
+                traceback.print_exc(file=output)
+                error_message = str(error) or repr(error)
+                if index + 1 < len(attempts):
+                    print("[palladium] subtitle listing failed, retrying without challenge solving")
+
+    return json.dumps({
+        "success": False,
+        "title": "",
+        "is_playlist": False,
+        "tracks": [],
+        "output": output.getvalue(),
+        "error_message": error_message,
+    })
 
 
 class PlaylistProgressCollector:
