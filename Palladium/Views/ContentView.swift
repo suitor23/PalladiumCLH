@@ -126,6 +126,7 @@ struct ContentView: View {
     @State var downloadPlaylist: Bool
     @State var downloadSubtitles: Bool
     @State var embedSubtitles: Bool
+    @State var audioFormatID = ""
     @State var embedThumbnail: Bool
     @State var removeSponsorSegments: Bool
     @State var defaultDownloadPlaylist: Bool
@@ -331,6 +332,7 @@ struct ContentView: View {
                     downloadPlaylist: $downloadPlaylist,
                     downloadSubtitles: $downloadSubtitles,
                     embedSubtitles: $embedSubtitles,
+                    audioFormatID: $audioFormatID,
                     embedThumbnail: $embedThumbnail,
                     removeSponsorSegments: $removeSponsorSegments,
                     subtitleLanguagePattern: $subtitleLanguagePattern,

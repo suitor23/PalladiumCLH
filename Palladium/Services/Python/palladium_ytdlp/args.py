@@ -209,6 +209,50 @@ def apply_post_processing_args(preset_args, extra_args, configuration_json):
     return preset_args, extra_args
 
 
+def find_last_format_option(args):
+    """Return the index of the last -f/--format option that carries a value."""
+    index = None
+    for position, token in enumerate(args):
+        if token in ("-f", "--format") and position + 1 < len(args):
+            index = position
+    return index
+
+
+def force_audio_track(args, audio_format_id, download_preset=""):
+    """Rewrite the format selection so it downloads one specific audio track."""
+    audio_format_id = str(audio_format_id or "").strip()
+    if not audio_format_id or download_preset in ("mute", "images"):
+        return args
+
+    result = list(args)
+    index = find_last_format_option(result)
+    if index is not None:
+        value = str(result[index + 1])
+        if download_preset == "audio":
+            # The audio preset already builds an audio-only selector.
+            result[index + 1] = audio_format_id
+        elif "bestaudio" in value:
+            result[index + 1] = value.replace("bestaudio", audio_format_id)
+        else:
+            # Keep the existing selector as a fallback for items without this track.
+            result[index + 1] = f"bv*+{audio_format_id}/{value}"
+        return result
+
+    if download_preset == "audio":
+        return result + ["-f", audio_format_id]
+    return result + ["-f", f"bv*+{audio_format_id}/b"]
+
+
+def apply_audio_track_selection(preset_args, extra_args, audio_format_id, download_preset=""):
+    """Force the requested audio track into whichever argument list owns -f."""
+    audio_format_id = str(audio_format_id or "").strip()
+    if not audio_format_id or download_preset in ("mute", "images"):
+        return preset_args, extra_args
+    if find_last_format_option(extra_args) is not None:
+        return preset_args, force_audio_track(extra_args, audio_format_id, download_preset)
+    return force_audio_track(preset_args, audio_format_id, download_preset), extra_args
+
+
 def build_sponsorblock_args(enabled, download_preset, preset_args, extra_args):
     if not enabled or download_preset in SPONSORBLOCK_SKIPPED_PRESETS:
         return []

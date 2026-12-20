@@ -8,6 +8,7 @@ import traceback
 import urllib.parse
 
 from .args import (
+    apply_audio_track_selection,
     apply_post_processing_args,
     build_embed_subtitle_args,
     build_output_args,
@@ -18,6 +19,7 @@ from .args import (
     parse_preset_args_map,
     strip_checkbox_owned_download_args,
 )
+from .audio_tracks import audio_track_rows
 from .ffmpeg_bridge import (
     SwiftFFmpegBridge,
     YTDLPFFmpegBridgeAdapter,
@@ -407,16 +409,13 @@ def preview_yt_dlp_link(
         })
 
 
-def list_yt_dlp_subtitles(download_url, cookie_file_path=""):
-    """Return the subtitle tracks this link actually offers.
+def extract_picker_metadata(download_url, cookie_file_path, output, label):
+    """Extract metadata for a picker, solving challenges before retrying shallow.
 
-    The picker lists what exists instead of guessing from a preset pattern, so
-    manual and automatic tracks are reported separately with their formats.
-    Solves site challenges the same way the format picker does, because some
-    extractors only expose captions after the challenge. A shallow retry
-    without challenges then covers sites that never needed them.
+    Some extractors only expose captions or audio tracks after the site
+    challenge, so the full configuration is tried first. A shallow retry without
+    challenges then covers sites that never needed them.
     """
-    output = TailBuffer()
     cookie_path = str(cookie_file_path or "").strip()
 
     def base_options(extra):
@@ -448,35 +447,79 @@ def list_yt_dlp_subtitles(download_url, cookie_file_path=""):
                 with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
                     with yt_dlp.YoutubeDL(options) as downloader:
                         info = downloader.extract_info(str(download_url).strip(), download=False) or {}
-
-                # A playlist has no tracks of its own; its first item is a fair
-                # sample of what the remaining items offer.
-                entries = list(info.get("entries") or []) if info.get("_type") == "playlist" else []
-                source = next((entry for entry in entries if isinstance(entry, dict)), None)
-                if source is None:
-                    source = info
-
-                return json.dumps({
-                    "success": True,
-                    "title": str(source.get("title") or info.get("title") or "").strip(),
-                    "is_playlist": bool(entries),
-                    "tracks": build_subtitle_track_rows(source),
-                    "output": output.getvalue(),
-                    "error_message": None,
-                })
+                return info, None
             except BaseException as error:
                 traceback.print_exc(file=output)
                 error_message = str(error) or repr(error)
                 if index + 1 < len(attempts):
-                    print("[palladium] subtitle listing failed, retrying without challenge solving")
+                    print(f"[palladium] {label} listing failed, retrying without challenge solving")
+    return None, error_message
 
+
+def picker_source(info):
+    """Return (entry used for track metadata, is_playlist) for a link."""
+    entries = list(info.get("entries") or []) if info.get("_type") == "playlist" else []
+    source = next((entry for entry in entries if isinstance(entry, dict)), None)
+    return (source if source is not None else info), bool(entries)
+
+
+def list_yt_dlp_subtitles(download_url, cookie_file_path=""):
+    """Return the subtitle tracks this link actually offers.
+
+    The picker lists what exists instead of guessing from a preset pattern, so
+    manual and automatic tracks are reported separately with their formats.
+    """
+    output = TailBuffer()
+    info, error_message = extract_picker_metadata(download_url, cookie_file_path, output, "subtitle")
+    if info is None:
+        return json.dumps({
+            "success": False,
+            "title": "",
+            "is_playlist": False,
+            "tracks": [],
+            "output": output.getvalue(),
+            "error_message": error_message,
+        })
+
+    # A playlist has no tracks of its own; its first item is a fair sample of
+    # what the remaining items offer.
+    source, is_playlist = picker_source(info)
     return json.dumps({
-        "success": False,
-        "title": "",
-        "is_playlist": False,
-        "tracks": [],
+        "success": True,
+        "title": str(source.get("title") or info.get("title") or "").strip(),
+        "is_playlist": is_playlist,
+        "tracks": build_subtitle_track_rows(source),
         "output": output.getvalue(),
-        "error_message": error_message,
+        "error_message": None,
+    })
+
+
+def list_yt_dlp_audio_tracks(download_url, cookie_file_path=""):
+    """Return the audio tracks this link actually offers.
+
+    Language dubs, containers, and bitrates are all reported so the picker can
+    force one exact track instead of letting the preset sort choose.
+    """
+    output = TailBuffer()
+    info, error_message = extract_picker_metadata(download_url, cookie_file_path, output, "audio track")
+    if info is None:
+        return json.dumps({
+            "success": False,
+            "title": "",
+            "is_playlist": False,
+            "tracks": [],
+            "output": output.getvalue(),
+            "error_message": error_message,
+        })
+
+    source, is_playlist = picker_source(info)
+    return json.dumps({
+        "success": True,
+        "title": str(source.get("title") or info.get("title") or "").strip(),
+        "is_playlist": is_playlist,
+        "tracks": audio_track_rows(source),
+        "output": output.getvalue(),
+        "error_message": None,
     })
 
 
@@ -848,6 +891,7 @@ def run_yt_dlp_flow(
     custom_filename_template_override=None,
     sponsorblock_remove_override=None,
     embed_subtitles_override=None,
+    audio_format_id_override=None,
 ):
     output = TailBuffer()
     console_stdout = sys.__stdout__ if sys.__stdout__ is not None else None
@@ -892,6 +936,10 @@ def run_yt_dlp_flow(
         embed_subtitles = os.environ.get("PALLADIUM_EMBED_SUBTITLES", "").strip().lower() in ("1", "true", "yes", "on")
     else:
         embed_subtitles = bool(embed_subtitles_override)
+    if audio_format_id_override is None:
+        audio_format_id = os.environ.get("PALLADIUM_AUDIO_FORMAT_ID", "").strip()
+    else:
+        audio_format_id = str(audio_format_id_override).strip()
     if download_playlist_override is None:
         download_playlist = os.environ.get("PALLADIUM_DOWNLOAD_PLAYLIST", "").strip().lower() in ("1", "true", "yes", "on")
     else:
@@ -1062,6 +1110,11 @@ def run_yt_dlp_flow(
                         preset_args, extra_args = apply_post_processing_args(
                             preset_args, extra_args, post_processing_json_override
                         )
+                        preset_args, extra_args = apply_audio_track_selection(
+                            preset_args, extra_args, audio_format_id, download_preset
+                        )
+                        if audio_format_id:
+                            print(f"[palladium] forcing audio track: {audio_format_id}")
                         conversion_settings = parse_video_conversion_settings(post_processing_json_override)
                         raise_if_cancel_requested(cancel_file_path, "[palladium] cancellation requested before yt-dlp invocation")
                         output_args = build_output_args(

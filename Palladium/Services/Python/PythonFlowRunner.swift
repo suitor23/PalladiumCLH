@@ -210,7 +210,8 @@ enum PythonFlowRunner {
         filenameExportPreset: FilenameExportPreset,
         customFilenameTemplate: String,
         removeSponsorSegments: Bool,
-        embedSubtitles: Bool
+        embedSubtitles: Bool,
+        audioFormatID: String
     ) async -> PythonFlowOutcome {
         await runOnPythonThread {
             let payload: String
@@ -237,7 +238,8 @@ enum PythonFlowRunner {
                         filenameExportPreset.rawValue,
                         customFilenameTemplate,
                         removeSponsorSegments,
-                        embedSubtitles
+                        embedSubtitles,
+                        audioFormatID
                     ]
                 )
                 payload = String(result) ?? ""
@@ -282,6 +284,28 @@ enum PythonFlowRunner {
                 return YTDLPFormatResolution(
                     title: "",
                     formats: [],
+                    outputText: String(describing: error),
+                    success: false,
+                    errorMessage: String(describing: error)
+                )
+            }
+        }
+    }
+
+    static func resolveAudioTracks(url: String, cookieFilePath: String?) async -> AudioTrackResolution {
+        await runOnPythonThread {
+            do {
+                let module = try loadYtDlpModule()
+                let function = try pythonMember(module, named: "list_yt_dlp_audio_tracks")
+                let result = try function.throwing.dynamicallyCall(
+                    withArguments: [url, cookieFilePath ?? ""]
+                )
+                return decodeAudioTrackResolution(String(result) ?? "")
+            } catch {
+                return AudioTrackResolution(
+                    title: "",
+                    isPlaylist: false,
+                    tracks: [],
                     outputText: String(describing: error),
                     success: false,
                     errorMessage: String(describing: error)
@@ -656,6 +680,42 @@ enum PythonFlowRunner {
         return YTDLPFormatResolution(
             title: result["title"] as? String ?? "",
             formats: formats,
+            outputText: result["output"] as? String ?? "",
+            success: result["success"] as? Bool ?? false,
+            errorMessage: result["error_message"] as? String
+        )
+    }
+
+    private static func decodeAudioTrackResolution(_ payload: String) -> AudioTrackResolution {
+        guard let data = payload.data(using: .utf8),
+              let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            return AudioTrackResolution(
+                title: "",
+                isPlaylist: false,
+                tracks: [],
+                outputText: payload,
+                success: false,
+                errorMessage: String(localized: "audio.picker.failed", bundle: .app)
+            )
+        }
+        let tracks = ((result["tracks"] as? [[String: Any]]) ?? []).compactMap { item -> AudioTrackInfo? in
+            guard let id = item["id"] as? String, !id.isEmpty else { return nil }
+            return AudioTrackInfo(
+                id: id,
+                fileExtension: item["extension"] as? String ?? "",
+                codec: item["codec"] as? String ?? "",
+                bitrate: (item["bitrate"] as? NSNumber)?.doubleValue,
+                language: item["language"] as? String ?? "",
+                trackName: item["track_name"] as? String ?? "",
+                isDefault: item["is_default"] as? Bool ?? false,
+                fileSize: (item["filesize"] as? NSNumber)?.int64Value,
+                fileSizeIsApproximate: item["filesize_is_approximate"] as? Bool ?? false
+            )
+        }
+        return AudioTrackResolution(
+            title: result["title"] as? String ?? "",
+            isPlaylist: result["is_playlist"] as? Bool ?? false,
+            tracks: tracks,
             outputText: result["output"] as? String ?? "",
             success: result["success"] as? Bool ?? false,
             errorMessage: result["error_message"] as? String

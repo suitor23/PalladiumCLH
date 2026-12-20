@@ -118,7 +118,8 @@ final class BackgroundShortcutDownloader {
             filenameExportPreset: settings.filenameExportPreset,
             customFilenameTemplate: settings.customFilenameTemplate,
             removeSponsorSegments: settings.removeSponsorSegments,
-            embedSubtitles: settings.embedSubtitles
+            embedSubtitles: settings.embedSubtitles,
+            audioFormatID: ""
         )
 
         FFmpegBridgeControl.setLiveLogFD(nil)

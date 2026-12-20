@@ -11,6 +11,7 @@ struct DownloadTabView: View {
     @Binding var downloadPlaylist: Bool
     @Binding var downloadSubtitles: Bool
     @Binding var embedSubtitles: Bool
+    @Binding var audioFormatID: String
     @Binding var embedThumbnail: Bool
     @Binding var removeSponsorSegments: Bool
     @Binding var subtitleLanguagePattern: String
@@ -53,6 +54,8 @@ struct DownloadTabView: View {
     @State private var showHistorySheet = false
     @State private var showDownloadOptions = false
     @State private var showSubtitlePicker = false
+    @State private var showAudioPicker = false
+    @State private var audioTrackHeading = ""
     @State private var loggedPreviewFailureIndices: Set<Int> = []
 
     var body: some View {
@@ -220,6 +223,8 @@ struct DownloadTabView: View {
 
                                     subtitleDownloadOptionRow
 
+                                    audioTrackOptionRow
+
                                     downloadOptionToggle(
                                         title: String(localized: "download.options.thumbnail.title", bundle: .app),
                                         subtitle: String(localized: "download.options.thumbnail.help", bundle: .app),
@@ -351,6 +356,17 @@ struct DownloadTabView: View {
                 supportsEmbeddedSubtitles: selectedPreset.supportsEmbeddedSubtitles,
                 onApply: { pattern, embed in
                     applySubtitleSelection(pattern, embed: embed)
+                }
+            )
+        }
+        .sheet(isPresented: $showAudioPicker) {
+            AudioTrackPickerSheetView(
+                url: urlText.trimmingCharacters(in: .whitespacesAndNewlines),
+                cookieFilePath: subtitleCookieFilePath(),
+                selectedID: audioFormatID,
+                onSelect: { id, heading in
+                    audioFormatID = id
+                    audioTrackHeading = heading
                 }
             )
         }
@@ -701,6 +717,59 @@ struct DownloadTabView: View {
         }
     }
 
+    private var audioTrackOptionRow: some View {
+        Button {
+            showAudioPicker = true
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "waveform")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.blue)
+                    .frame(width: 19)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("audio.picker.title")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(primaryTextColor)
+                    Text(audioTrackSummaryText)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.leading)
+                }
+
+                Spacer(minLength: 0)
+
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(
+            isRunning
+                || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
+    }
+
+    private var audioTrackSummaryLabel: String {
+        let heading = audioTrackHeading.trimmingCharacters(in: .whitespacesAndNewlines)
+        return heading.isEmpty ? audioFormatID : heading
+    }
+
+    private var audioTrackSummaryText: String {
+        let trimmed = audioFormatID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            return String(localized: "audio.picker.summary.auto", bundle: .app)
+        }
+        return String(
+            format: String(localized: "audio.picker.summary.selected", bundle: .app),
+            audioTrackSummaryLabel,
+            trimmed
+        )
+    }
+
     private var cookieSelectionRow: some View {
         VStack(spacing: 8) {
             HStack(spacing: 10) {
@@ -813,6 +882,12 @@ struct DownloadTabView: View {
         }
         if downloadSubtitles, embedSubtitles, selectedPreset.supportsEmbeddedSubtitles {
             parts.append(String(localized: "download.options.subtitles.embed.title", bundle: .app))
+        }
+        if !audioFormatID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            parts.append(String(
+                format: String(localized: "audio.picker.summary.short", bundle: .app),
+                audioTrackSummaryLabel
+            ))
         }
         if embedThumbnail {
             parts.append(String(localized: "download.options.thumbnail.title", bundle: .app))

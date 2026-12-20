@@ -447,6 +447,7 @@ extension ContentView {
             ?? autoRetryFailedDownloads
         let subtitleLanguagePatternAtStart = queuedConfiguration?.subtitleLanguagePattern
             ?? resolvedSubtitleLanguagePattern
+        let audioFormatIDAtStart = audioFormatID
         let useCookiesAtStart = queuedConfiguration?.useCookies ?? useCookies
         let cookieFilePathAtStart: String?
         if let queuedConfiguration, useCookiesAtStart {
@@ -518,7 +519,8 @@ extension ContentView {
                     filenameExportPreset: filenameExportPresetAtStart,
                     customFilenameTemplate: customFilenameTemplateAtStart,
                     removeSponsorSegments: removeSponsorSegmentsAtStart,
-                    embedSubtitles: embedSubtitlesAtStart
+                    embedSubtitles: embedSubtitlesAtStart,
+                    audioFormatID: audioFormatIDAtStart
                 )
             }
 

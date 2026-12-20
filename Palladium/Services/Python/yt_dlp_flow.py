@@ -1,4 +1,5 @@
 from palladium_ytdlp.entrypoints import (
+    list_yt_dlp_audio_tracks,
     list_yt_dlp_formats,
     list_yt_dlp_subtitles,
     preview_yt_dlp_link,
@@ -10,6 +11,7 @@ from palladium_ytdlp.entrypoints import (
 )
 
 __all__ = [
+    "list_yt_dlp_audio_tracks",
     "list_yt_dlp_formats",
     "list_yt_dlp_subtitles",
     "preview_yt_dlp_link",
