@@ -1,0 +1,254 @@
+name: Build Palladium .ipa (Unsigned)
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/build_ipa.yml"
+      - "Frameworks/**"
+      - "Palladium/**"
+      - "Palladium.xcodeproj/**"
+      - "build_ipa.sh"
+      - "scripts/**"
+  push:
+    branches: [main]
+    tags: ["*"]
+    paths:
+      - ".github/workflows/build_ipa.yml"
+      - "Frameworks/**"
+      - "Palladium/**"
+      - "Palladium.xcodeproj/**"
+      - "build_ipa.sh"
+      - "scripts/**"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      EXPECTED_PYTHON_VERSION: "3.15"
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        fetch-tags: true
+
+    - name: Run Python tests
+      run: |
+        PYTHONDONTWRITEBYTECODE=1 python3 -m unittest scripts.test_package_source_modes
+        PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/python_tests -t .
+        python_test_env="$RUNNER_TEMP/palladium-python-tests"
+        python3 -m venv "$python_test_env"
+        "$python_test_env/bin/python" -m pip install yt-dlp==2026.8.19
+        PYTHONDONTWRITEBYTECODE=1 "$python_test_env/bin/python" -m unittest scripts.test_format_resolution
+        PYTHONDONTWRITEBYTECODE=1 "$python_test_env/bin/python" -m unittest scripts.test_plugin_loading
+
+    - name: Install QuickJS-NG sources
+      run: |
+        set -euo pipefail
+        archive="$RUNNER_TEMP/quickjs-0.16.2.tar.gz"
+        curl -fL https://github.com/quickjs-ng/quickjs/archive/refs/tags/v0.16.2.tar.gz -o "$archive"
+        expected="97c80625b26775a4c7ca618c004d4ea24cf99cbf867e4eba78bd927a8b23d106"
+        actual=$(shasum -a 256 "$archive" | cut -d ' ' -f 1)
+        test "$actual" = "$expected"
+        mkdir -p Frameworks/QuickJS
+        tar -xzf "$archive" --strip-components=1 -C Frameworks/QuickJS
+
+    - name: Test embedded QuickJS and EJS
+      run: |
+        "$RUNNER_TEMP/palladium-python-tests/bin/python" -m pip install "yt-dlp[default]==2026.8.19" yt-dlp-apple-webkit-jsi==0.1.1
+        PYTHONDONTWRITEBYTECODE=1 "$RUNNER_TEMP/palladium-python-tests/bin/python" -m unittest scripts.test_quickjs_runtime
+
+    - name: Download Python Apple Support
+      uses: robinraju/release-downloader@v1
+      with:
+        repository: beeware/Python-Apple-support
+        latest: true
+        fileName: "*iOS-support*.tar.gz"
+        out-file-path: python-download
+        token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Install Python Apple Support
+      run: |
+        set -euo pipefail
+
+        TMP_DIR=$(mktemp -d)
+        FRAMEWORKS_DIR="$GITHUB_WORKSPACE/Frameworks"
+        ARCHIVE_PATH=$(find "$GITHUB_WORKSPACE/python-download" -maxdepth 1 -type f -name "*iOS-support*.tar.gz" | head -n 1)
+
+        if [ -z "$ARCHIVE_PATH" ]; then
+          echo "❌ Could not find downloaded iOS support archive."
+          find "$GITHUB_WORKSPACE/python-download" -maxdepth 2 -print
+          exit 1
+        fi
+
+        EXTRACT_DIR="$TMP_DIR/extracted"
+        mkdir -p "$EXTRACT_DIR"
+        tar -xzf "$ARCHIVE_PATH" -C "$EXTRACT_DIR"
+
+        XCFRAMEWORK_PATH=$(find "$EXTRACT_DIR" -type d -name "Python.xcframework" | head -n 1)
+        if [ -z "$XCFRAMEWORK_PATH" ]; then
+          echo "❌ Python.xcframework not found in extracted archive."
+          find "$EXTRACT_DIR" -maxdepth 3 -type d
+          exit 1
+        fi
+
+        mkdir -p "$FRAMEWORKS_DIR"
+        rm -rf "$FRAMEWORKS_DIR/Python.xcframework"
+        cp -R "$XCFRAMEWORK_PATH" "$FRAMEWORKS_DIR/Python.xcframework"
+
+        echo "✅ Installed Python.xcframework:"
+        ls -la "$FRAMEWORKS_DIR/Python.xcframework"
+
+    - name: Check Python Apple Support version
+      run: |
+        set -euo pipefail
+
+        HEADER="$GITHUB_WORKSPACE/Frameworks/Python.xcframework/ios-arm64/Python.framework/Headers/patchlevel.h"
+        ACTUAL=$(sed -n 's/^#define PY_VERSION[[:space:]]*"\([0-9]*\.[0-9]*\).*"/\1/p' "$HEADER" | head -n 1)
+
+        if [ "$ACTUAL" != "$EXPECTED_PYTHON_VERSION" ]; then
+          echo "❌ Python.xcframework is Python ${ACTUAL:-unknown}, expected $EXPECTED_PYTHON_VERSION"
+          exit 1
+        fi
+
+        echo "✅ Python.xcframework is Python $ACTUAL"
+
+    - name: Download SwiftFFmpeg-iOS
+      uses: robinraju/release-downloader@v1
+      with:
+        repository: tfourj/SwiftFFmpeg-iOS
+        latest: true
+        fileName: SwiftFFmpeg-iOS.zip
+        out-file-path: swiftffmpeg-download
+        extract: true
+        token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Install SwiftFFmpeg-iOS
+      run: |
+        set -euo pipefail
+
+        TMP_DIR=$(mktemp -d)
+        FRAMEWORKS_DIR="$GITHUB_WORKSPACE/Frameworks"
+        TARGET_DIR="$FRAMEWORKS_DIR/SwiftFFmpeg-iOS"
+        EXTRACT_DIR="$TMP_DIR/extracted"
+        mkdir -p "$FRAMEWORKS_DIR"
+        mkdir -p "$EXTRACT_DIR"
+        cp -R "$GITHUB_WORKSPACE/swiftffmpeg-download/." "$EXTRACT_DIR"
+
+        SOURCE_DIR=""
+        if [ -d "$EXTRACT_DIR/SwiftFFmpeg-iOS" ]; then
+          SOURCE_DIR="$EXTRACT_DIR/SwiftFFmpeg-iOS"
+        else
+          SOURCE_DIR=$(find "$EXTRACT_DIR" -maxdepth 2 -type f -name "Package.swift" -exec dirname {} \; | head -n 1)
+        fi
+
+        if [ -z "$SOURCE_DIR" ] || [ ! -d "$SOURCE_DIR" ]; then
+          echo "❌ Could not locate extracted SwiftFFmpeg-iOS folder."
+          find "$EXTRACT_DIR" -maxdepth 3 -print
+          exit 1
+        fi
+
+        rm -rf "$TARGET_DIR"
+        cp -R "$SOURCE_DIR" "$TARGET_DIR"
+
+        echo "✅ Installed SwiftFFmpeg-iOS:"
+        ls -la "$TARGET_DIR"
+
+    - name: Download SwiftCurlCffi-iOS
+      uses: robinraju/release-downloader@v1
+      with:
+        repository: tfourj/SwiftCurlCffi-iOS
+        latest: true
+        fileName: SwiftCurlCffi-iOS.zip
+        out-file-path: swiftcurlcffi-download
+        extract: true
+        token: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Install SwiftCurlCffi-iOS
+      run: |
+        set -euo pipefail
+
+        TMP_DIR=$(mktemp -d)
+        FRAMEWORKS_DIR="$GITHUB_WORKSPACE/Frameworks"
+        TARGET_DIR="$FRAMEWORKS_DIR/SwiftCurlCffi-iOS"
+        EXTRACT_DIR="$TMP_DIR/extracted"
+        mkdir -p "$FRAMEWORKS_DIR"
+        mkdir -p "$EXTRACT_DIR"
+        cp -R "$GITHUB_WORKSPACE/swiftcurlcffi-download/." "$EXTRACT_DIR"
+
+        SOURCE_DIR=""
+        if [ -d "$EXTRACT_DIR/SwiftCurlCffi-iOS" ]; then
+          SOURCE_DIR="$EXTRACT_DIR/SwiftCurlCffi-iOS"
+        else
+          SOURCE_DIR=$(find "$EXTRACT_DIR" -maxdepth 2 -type f -name "Package.swift" -exec dirname {} \; | head -n 1)
+        fi
+
+        if [ -z "$SOURCE_DIR" ] || [ ! -d "$SOURCE_DIR" ]; then
+          echo "❌ Could not locate extracted SwiftCurlCffi-iOS folder."
+          find "$EXTRACT_DIR" -maxdepth 3 -print
+          exit 1
+        fi
+
+        rm -rf "$TARGET_DIR"
+        cp -R "$SOURCE_DIR" "$TARGET_DIR"
+
+        PAYLOAD_PATH="$TARGET_DIR/Sources/SwiftCurlCffiIOS/Resources/curl_cffi_ios_payload.zip"
+        if [ ! -f "$PAYLOAD_PATH" ]; then
+          echo "❌ SwiftCurlCffi-iOS payload zip missing: $PAYLOAD_PATH"
+          find "$TARGET_DIR" -maxdepth 5 -print
+          exit 1
+        fi
+
+        echo "✅ Installed SwiftCurlCffi-iOS:"
+        ls -la "$TARGET_DIR"
+
+    - name: Check SwiftCurlCffi-iOS Python version
+      run: |
+        set -euo pipefail
+
+        PAYLOAD_PATH="$GITHUB_WORKSPACE/Frameworks/SwiftCurlCffi-iOS/Sources/SwiftCurlCffiIOS/Resources/curl_cffi_ios_payload.zip"
+        EXPECTED_TAG="cpython-$(echo "$EXPECTED_PYTHON_VERSION" | tr -d '.')"
+        EXTENSIONS=$(unzip -Z1 "$PAYLOAD_PATH" | grep '\.so$' || true)
+
+        if [ -z "$EXTENSIONS" ]; then
+          echo "❌ No extension modules found in curl-cffi payload"
+          exit 1
+        fi
+
+        MISMATCHED=$(echo "$EXTENSIONS" | grep -v "\.$EXPECTED_TAG-" || true)
+        if [ -n "$MISMATCHED" ]; then
+          echo "❌ curl-cffi payload was not built for $EXPECTED_TAG:"
+          echo "$MISMATCHED"
+          exit 1
+        fi
+
+        echo "✅ curl-cffi payload targets $EXPECTED_TAG"
+
+    - name: Set up Xcode
+      uses: maxim-lobanov/setup-xcode@v1
+      with:
+        xcode-version: "27.2"
+
+    - name: Show Xcode Version
+      run: xcodebuild -version
+
+    - name: Show Swift Version
+      run: swift --version
+
+    - name: Make script executable
+      run: chmod +x build_ipa.sh
+
+    - name: Build IPA
+      env:
+        PALLADIUM_DISABLE_PYTHON_DYLIB_CODESIGN: "1"
+      run: ./build_ipa.sh
+
+    - name: Upload IPA artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: Palladium
+        path: build/*.ipa
