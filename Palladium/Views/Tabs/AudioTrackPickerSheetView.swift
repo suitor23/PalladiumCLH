@@ -11,18 +11,18 @@ private struct AudioTrackGroup: Identifiable {
     let tracks: [AudioTrackInfo]
 }
 
-/// Lists the audio tracks a link actually offers so one exact track can be
-/// forced instead of letting the preset sort decide.
+/// Lists the audio tracks a link actually offers. Several tracks can be kept in
+/// one file, which is how a player can switch between dubs during playback.
 struct AudioTrackPickerSheetView: View {
     let url: String
     let cookieFilePath: String?
-    let selectedID: String
-    let onSelect: (String, String) -> Void
+    let selectedIDs: Set<String>
+    let onApply: ([String], String) -> Void
 
     @Environment(\.dismiss) private var dismiss
 
     @State private var tracks: [AudioTrackInfo] = []
-    @State private var selection = ""
+    @State private var selection: Set<String> = []
     @State private var isLoading = true
     @State private var isPlaylist = false
     @State private var errorMessage: String?
@@ -73,6 +73,22 @@ struct AudioTrackPickerSheetView: View {
                             }
                         }
                     }
+
+                    Section {
+                        Text("audio.picker.multi_help")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        if selection.count > 1 {
+                            Text(
+                                String(
+                                    format: String(localized: "audio.picker.selected_count", bundle: .app),
+                                    selection.count
+                                )
+                            )
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        }
+                    }
                 }
             }
             .navigationTitle("audio.picker.title")
@@ -83,7 +99,7 @@ struct AudioTrackPickerSheetView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("audio.picker.apply") {
-                        onSelect(selection, selectionHeading)
+                        onApply(orderedSelection, selectionHeading)
                         dismiss()
                     }
                     .fontWeight(.semibold)
@@ -96,10 +112,10 @@ struct AudioTrackPickerSheetView: View {
     private var automaticRow: some View {
         let isSelected = selection.isEmpty
         return Button {
-            selection = ""
+            selection = []
         } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(isSelected ? Color.blue : Color.gray.opacity(0.55))
                     .padding(.top, 1)
@@ -119,12 +135,16 @@ struct AudioTrackPickerSheetView: View {
     }
 
     private func row(for track: AudioTrackInfo) -> some View {
-        let isSelected = selection == track.id
+        let isSelected = selection.contains(track.id)
         return Button {
-            selection = track.id
+            if isSelected {
+                selection.remove(track.id)
+            } else {
+                selection.insert(track.id)
+            }
         } label: {
             HStack(alignment: .top, spacing: 10) {
-                Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
+                Image(systemName: isSelected ? "checkmark.square.fill" : "square")
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(isSelected ? Color.blue : Color.gray.opacity(0.55))
                     .padding(.top, 1)
@@ -175,9 +195,14 @@ struct AudioTrackPickerSheetView: View {
         return heading.isEmpty ? track.id : heading
     }
 
+    /// Keeps the order the site reports so the first pick stays the default track.
+    private var orderedSelection: [String] {
+        tracks.filter { selection.contains($0.id) }.map(\.id)
+    }
+
     private var selectionHeading: String {
-        guard !selection.isEmpty,
-              let track = tracks.first(where: { $0.id == selection }) else { return "" }
+        guard orderedSelection.count == 1,
+              let track = tracks.first(where: { $0.id == orderedSelection[0] }) else { return "" }
         return headingText(for: track)
     }
 
@@ -215,6 +240,6 @@ struct AudioTrackPickerSheetView: View {
         tracks = resolution.tracks
         isPlaylist = resolution.isPlaylist
         let available = Set(resolution.tracks.map(\.id))
-        selection = available.contains(selectedID) ? selectedID : ""
+        selection = selectedIDs.intersection(available)
     }
 }

@@ -112,6 +112,61 @@ class ApplyAudioTrackSelectionTests(unittest.TestCase):
         )
         self.assertEqual(preset_args, ["-f", "251", "-x", "--audio-format", "mp3"])
 
+    def test_comma_selection_is_split_and_deduplicated(self):
+        preset_args, extra_args = apply_audio_track_selection([], [], " 140 , 251 ,140,", "auto_video")
+        self.assertEqual(
+            preset_args,
+            [
+                "-f", "bv*+140+251/bv*+140/b",
+                "--audio-multistreams",
+                "--merge-output-format", "mkv",
+            ],
+        )
+        self.assertEqual(extra_args, [])
+
+    def test_multiple_tracks_switch_the_container_to_mkv(self):
+        preset_args, extra_args = apply_audio_track_selection(
+            ["--merge-output-format", "mp4", "--remux-video", "mp4", "-S", "vcodec:h264"],
+            [],
+            "140,251",
+            "auto_video",
+        )
+        self.assertEqual(
+            preset_args,
+            [
+                "-S", "vcodec:h264",
+                "-f", "bv*+140+251/bv*+140/b",
+                "--audio-multistreams",
+                "--merge-output-format", "mkv",
+            ],
+        )
+        self.assertEqual(extra_args, [])
+
+    def test_multiple_tracks_respect_a_user_format_option(self):
+        preset_args, extra_args = apply_audio_track_selection(
+            [],
+            ["--format", "137+bestaudio"],
+            "140,251",
+            "auto_video",
+        )
+        self.assertEqual(
+            extra_args,
+            [
+                "--format", "bv*+140+251/bv*+140/b",
+                "--audio-multistreams",
+                "--merge-output-format", "mkv",
+            ],
+        )
+
+    def test_audio_preset_keeps_only_the_first_track_when_several_are_chosen(self):
+        preset_args, extra_args = apply_audio_track_selection(
+            ["-f", "ba[acodec^=mp3]/ba/b", "-x", "--audio-format", "mp3"],
+            [],
+            "140,251",
+            "audio",
+        )
+        self.assertEqual(preset_args, ["-f", "140", "-x", "--audio-format", "mp3"])
+
 
 if __name__ == "__main__":
     unittest.main()

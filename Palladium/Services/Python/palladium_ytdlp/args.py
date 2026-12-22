@@ -218,13 +218,62 @@ def find_last_format_option(args):
     return index
 
 
-def force_audio_track(args, audio_format_id, download_preset=""):
-    """Rewrite the format selection so it downloads one specific audio track."""
-    audio_format_id = str(audio_format_id or "").strip()
-    if not audio_format_id or download_preset in ("mute", "images"):
+def parse_audio_format_ids(value):
+    """Split a comma separated audio track selection into ordered ids."""
+    ids = []
+    for part in str(value or "").split(","):
+        resolved = part.strip()
+        if resolved and resolved not in ids:
+            ids.append(resolved)
+    return ids
+
+
+def strip_option_with_value(args, option_names):
+    """Drop options and the value that follows them."""
+    output = []
+    index = 0
+    while index < len(args):
+        token = str(args[index])
+        name = token.split("=", 1)[0]
+        if name in option_names:
+            index += 1 if "=" in token else 2
+            continue
+        output.append(args[index])
+        index += 1
+    return output
+
+
+def force_audio_track(args, audio_format_ids, download_preset=""):
+    """Rewrite the format selection so it downloads the requested audio tracks.
+
+    A single track keeps the existing container. Multiple tracks need
+    multistream muxing, so the result is always MKV: MP4 cannot hold Opus audio
+    and the mkv muxer accepts any codec combination the site offers.
+    """
+    ids = parse_audio_format_ids(audio_format_ids) if isinstance(audio_format_ids, str) else list(audio_format_ids or [])
+    ids = [str(item).strip() for item in ids if str(item).strip()]
+    if not ids or download_preset in ("mute", "images"):
         return args
 
     result = list(args)
+    if len(ids) > 1:
+        # Extraction collapses every stream, so a single track is the only
+        # sensible choice for the audio preset.
+        if download_preset == "audio":
+            ids = ids[:1]
+        else:
+            result = strip_option_with_value(result, ("--merge-output-format", "--remux-video"))
+            index = find_last_format_option(result)
+            selection = "+".join(ids)
+            preferred = f"bv*+{selection}/bv*+{ids[0]}/b"
+            if index is not None:
+                result[index + 1] = preferred
+            else:
+                result.extend(["-f", preferred])
+            result.extend(["--audio-multistreams", "--merge-output-format", "mkv"])
+            return result
+
+    audio_format_id = ids[0]
     index = find_last_format_option(result)
     if index is not None:
         value = str(result[index + 1])
@@ -244,13 +293,13 @@ def force_audio_track(args, audio_format_id, download_preset=""):
 
 
 def apply_audio_track_selection(preset_args, extra_args, audio_format_id, download_preset=""):
-    """Force the requested audio track into whichever argument list owns -f."""
-    audio_format_id = str(audio_format_id or "").strip()
-    if not audio_format_id or download_preset in ("mute", "images"):
+    """Force the requested audio track(s) into whichever argument list owns -f."""
+    ids = parse_audio_format_ids(audio_format_id) if isinstance(audio_format_id, str) else list(audio_format_id or [])
+    if not ids or download_preset in ("mute", "images"):
         return preset_args, extra_args
     if find_last_format_option(extra_args) is not None:
-        return preset_args, force_audio_track(extra_args, audio_format_id, download_preset)
-    return force_audio_track(preset_args, audio_format_id, download_preset), extra_args
+        return preset_args, force_audio_track(extra_args, ids, download_preset)
+    return force_audio_track(preset_args, ids, download_preset), extra_args
 
 
 def build_sponsorblock_args(enabled, download_preset, preset_args, extra_args):

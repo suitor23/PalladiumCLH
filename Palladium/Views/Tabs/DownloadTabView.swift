@@ -363,9 +363,9 @@ struct DownloadTabView: View {
             AudioTrackPickerSheetView(
                 url: urlText.trimmingCharacters(in: .whitespacesAndNewlines),
                 cookieFilePath: subtitleCookieFilePath(),
-                selectedID: audioFormatID,
-                onSelect: { id, heading in
-                    audioFormatID = id
+                selectedIDs: Set(AudioTrackSelectionPolicy.formatIDs(from: audioFormatID)),
+                onApply: { ids, heading in
+                    audioFormatID = ids.joined(separator: ",")
                     audioTrackHeading = heading
                 }
             )
@@ -753,20 +753,37 @@ struct DownloadTabView: View {
         )
     }
 
+    private var selectedAudioFormatIDs: [String] {
+        AudioTrackSelectionPolicy.formatIDs(from: audioFormatID)
+    }
+
     private var audioTrackSummaryLabel: String {
+        let ids = selectedAudioFormatIDs
+        if ids.count > 1 {
+            return String(
+                format: String(localized: "audio.picker.summary.multi", bundle: .app),
+                ids.count
+            )
+        }
         let heading = audioTrackHeading.trimmingCharacters(in: .whitespacesAndNewlines)
         return heading.isEmpty ? audioFormatID : heading
     }
 
     private var audioTrackSummaryText: String {
-        let trimmed = audioFormatID.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
+        let ids = selectedAudioFormatIDs
+        guard !ids.isEmpty else {
             return String(localized: "audio.picker.summary.auto", bundle: .app)
+        }
+        if ids.count > 1 {
+            return String(
+                format: String(localized: "audio.picker.summary.multi_help", bundle: .app),
+                ids.count
+            )
         }
         return String(
             format: String(localized: "audio.picker.summary.selected", bundle: .app),
             audioTrackSummaryLabel,
-            trimmed
+            ids[0]
         )
     }
 

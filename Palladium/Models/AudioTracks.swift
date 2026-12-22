@@ -75,16 +75,33 @@ struct AudioTrackResolution: Sendable {
 }
 
 enum AudioTrackSelectionPolicy {
-    /// `-f` values mean this track is forced; an empty value keeps preset logic.
+    /// Parses a comma separated selection, keeping order and dropping duplicates.
+    static func formatIDs(from value: String) -> [String] {
+        var ids: [String] = []
+        for part in value.split(separator: ",") {
+            let trimmed = part.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty, !ids.contains(trimmed) {
+                ids.append(trimmed)
+            }
+        }
+        return ids
+    }
+
+    /// `-f` values mean these tracks are forced; empty keeps preset logic.
     static func normalizedFormatID(_ value: String) -> String {
         value.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Label used in the download options summary.
-    static func summaryText(for tracks: [AudioTrackInfo], selectedID: String) -> String? {
-        let normalized = normalizedFormatID(selectedID)
-        guard !normalized.isEmpty else { return nil }
-        guard let track = tracks.first(where: { $0.id == normalized }) else { return normalized }
+    static func summaryText(for tracks: [AudioTrackInfo], selectedIDs: [String]) -> String? {
+        guard !selectedIDs.isEmpty else { return nil }
+        if selectedIDs.count > 1 {
+            return String(
+                format: String(localized: "audio.picker.summary.multi", bundle: .app),
+                selectedIDs.count
+            )
+        }
+        guard let track = tracks.first(where: { $0.id == selectedIDs[0] }) else { return selectedIDs[0] }
         return track.heading
     }
 }
