@@ -1,134 +1,6 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
-    "download.hero.tagline" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paste a link, download instantly"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "粘贴链接，即刻下载"
-          }
-        }
-      }
-    },
-    "download.hero.paste" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Paste from clipboard"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "从剪贴板粘贴"
-          }
-        }
-      }
-    },
-    "download.hero.history" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "History"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "历史记录"
-          }
-        }
-      }
-    },
-    "download.hero.support" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Supports thousands of websites including YouTube, Bilibili, Twitter and more"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "支持 YouTube、Bilibili、Twitter 等数千个网站"
-          }
-        }
-      }
-    },
-    "download.method.title" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download Method"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "下载方式"
-          }
-        }
-      }
-    },
-    "download.action.now" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Download Now"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "立即下载"
-          }
-        }
-      }
-    },
-    "download.action.estimated" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Estimated size"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "预计大小"
-          }
-        }
-      }
-    },
-    "download.action.unknown_size" : {
-      "localizations" : {
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "unknown"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "未知"
-          }
-        }
-      }
-    },
     "audio.picker.multi_help" : {
       "localizations" : {
         "en" : {
@@ -1042,31 +914,31 @@
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YdCLH"
+            "value" : "Palladium"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YdCLH"
+            "value" : "Palladium"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YdCLH"
+            "value" : "Palladium"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YdCLH"
+            "value" : "Palladium"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "YdCLH"
+            "value" : "Palladium"
           }
         }
       }

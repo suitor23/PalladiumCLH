@@ -117,7 +117,20 @@ struct DownloadTabView: View {
                         }
 
                         if isRunning {
-                            downloadProgressCard
+                            HStack(spacing: 8) {
+                                ProgressView()
+                                Text("download.status.running")
+                                    .font(.footnote)
+                                    .foregroundStyle(primaryTextColor)
+                            }
+
+                            Text(progressText)
+                                .font(.system(.footnote, design: .monospaced))
+                                .foregroundStyle(primaryTextColor)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                                .padding(12)
+                                .background(cardElementBackground)
+                                .clipShape(RoundedRectangle(cornerRadius: 8))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -130,7 +143,7 @@ struct DownloadTabView: View {
                     .padding(.horizontal, 20)
                     .frame(maxHeight: .infinity)
                 } else {
-                    heroSection
+                    Spacer(minLength: 0)
                 }
 
                 if let downloadErrorText, !downloadErrorText.isEmpty {
@@ -154,12 +167,7 @@ struct DownloadTabView: View {
                     .padding(.horizontal, 20)
                 }
 
-                if hasURL {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("download.method.title")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(primaryTextColor)
-
+                VStack(spacing: 10) {
                     Picker("download.preset.title", selection: $selectedPreset) {
                         ForEach(visibleDownloadPresets) { preset in
                             Text(preset.title).tag(preset)
@@ -276,66 +284,49 @@ struct DownloadTabView: View {
                     .background(cardBackground)
                     .clipShape(RoundedRectangle(cornerRadius: 8))
 
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("download.action.estimated")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                            Text(verbatim: estimatedSizeText)
-                                .font(.footnote.weight(.semibold))
-                                .foregroundStyle(primaryTextColor)
-                                .lineLimit(1)
+                    HStack(spacing: 2) {
+                        Button(action: primaryDownloadAction) {
+                            HStack(spacing: 8) {
+                                Image(systemName: isRunning ? "stop.circle.fill" : "arrow.down.circle.fill")
+                                Text(isRunning ? "common.cancel" : "download.button")
+                            }
+                            .font(.headline)
+                            .frame(maxWidth: .infinity, minHeight: 50, maxHeight: 50)
                         }
+                        .buttonStyle(.borderedProminent)
+                        .tint(isRunning ? .red : .blue)
 
-                        Spacer(minLength: 4)
-
-                        if selectedPreset != .images {
+                        if !isRunning && selectedPreset != .images {
                             Button(action: onChooseFormat) {
                                 Group {
                                     if isResolvingFormats {
                                         ProgressView()
-                                            .tint(accentInkColor)
+                                            .tint(.white)
                                     } else {
                                         Image(systemName: "chevron.down")
                                     }
                                 }
                                 .font(.headline)
-                                .frame(width: 42, height: 42)
-                                .background(accentColor)
-                                .foregroundStyle(accentInkColor)
-                                .clipShape(Capsule())
+                                .frame(width: 44, height: 50)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.borderedProminent)
+                            .tint(.blue)
                             .accessibilityLabel("download.formats.choose")
                             .disabled(
                                 isResolvingFormats
                                     || urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                             )
                         }
-
-                        Button(action: primaryDownloadAction) {
-                            HStack(spacing: 8) {
-                                Image(systemName: isRunning ? "stop.circle.fill" : "arrow.down.circle.fill")
-                                Text(isRunning ? "common.cancel" : "download.action.now")
-                            }
-                            .font(.subheadline.weight(.semibold))
-                            .frame(maxWidth: .infinity, minHeight: 42)
-                            .background(isRunning ? Color.red.opacity(0.85) : accentColor)
-                            .foregroundStyle(isRunning ? Color.white : accentInkColor)
-                            .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
                     }
-                    .padding(.top, 4)
+                    .disabled(!isRunning && urlText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
-                    .padding(12)
-                    .background(cardBackground)
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 8)
-                }
+                .padding(12)
+                .background(cardBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 10))
+                .padding(.horizontal, 20)
+                .padding(.bottom, 8)
             }
-            .padding(.vertical, 10)
+            .padding(.vertical, 14)
         }
         .sheet(isPresented: $showHistorySheet) {
             historySheet
@@ -385,245 +376,6 @@ struct DownloadTabView: View {
                 showDownloadOptions = false
             }
         }
-    }
-
-    private var trimmedURLText: String {
-        urlText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    private var hasURL: Bool {
-        !trimmedURLText.isEmpty
-    }
-
-    private var accentColor: Color {
-        Color(red: 0.459, green: 0.906, blue: 0.764)
-    }
-
-    private var accentInkColor: Color {
-        Color(red: 0.02, green: 0.09, blue: 0.06)
-    }
-
-    private var urlField: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "link")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-
-            TextField("download.url.placeholder", text: $urlText)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .foregroundStyle(primaryTextColor)
-
-            if !trimmedURLText.isEmpty {
-                Button {
-                    urlText = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(cardElementBackground)
-        .clipShape(Capsule())
-    }
-
-    private var heroSection: some View {
-        VStack(spacing: 14) {
-            Spacer(minLength: 12)
-
-            Image(logoImageName)
-                .resizable()
-                .scaledToFit()
-                .frame(width: 64, height: 64)
-
-            Text("app.name")
-                .font(.title2.bold())
-                .foregroundStyle(primaryTextColor)
-
-            Text("download.hero.tagline")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-
-            HStack(spacing: 8) {
-                urlField
-
-                Button(action: pasteOrClearURL) {
-                    Image(systemName: "doc.on.clipboard")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(primaryTextColor)
-                        .frame(width: 40, height: 40)
-                        .background(cardElementBackground)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(isRunning)
-            }
-
-            Button(action: primaryDownloadAction) {
-                HStack(spacing: 8) {
-                    Image(systemName: "arrow.down.circle.fill")
-                    Text("download.button")
-                }
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(accentInkColor)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(accentColor)
-                .clipShape(Capsule())
-            }
-            .buttonStyle(.plain)
-            .disabled(!hasURL)
-
-            HStack(spacing: 8) {
-                Button(action: pasteOrClearURL) {
-                    Label("download.hero.paste", systemImage: "doc.on.clipboard")
-                        .font(.footnote)
-                        .foregroundStyle(primaryTextColor)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(cardElementBackground)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(isRunning)
-
-                Button {
-                    showHistorySheet = true
-                } label: {
-                    Label("download.hero.history", systemImage: "clock")
-                        .font(.footnote)
-                        .foregroundStyle(primaryTextColor)
-                        .frame(maxWidth: .infinity, minHeight: 36)
-                        .background(cardElementBackground)
-                        .clipShape(Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-
-            Text("download.hero.support")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 20)
-    }
-
-    private var runningTitleText: String {
-        if let item = downloadQueue.currentItem, let title = item.title, !title.isEmpty {
-            return title
-        }
-        return trimmedURLText
-    }
-
-    private var lastDownloadLineText: String? {
-        let lines = progressText.split(separator: "\n", omittingEmptySubsequences: true)
-        return lines.last { $0.contains("[download]") }.map(String.init)
-    }
-
-    private var downloadProgressFraction: Double? {
-        guard let line = lastDownloadLineText,
-              let percentIndex = line.firstIndex(of: "%") else { return nil }
-        let head = line[..<percentIndex]
-        guard let token = head.split(separator: " ").last,
-              let value = Double(String(token)), value >= 0, value <= 100 else { return nil }
-        return value / 100
-    }
-
-    private var downloadSpeedText: String? {
-        guard let line = lastDownloadLineText,
-              let atRange = line.range(of: " at ") else { return nil }
-        var tail = line[atRange.upperBound...]
-        if let etaRange = tail.range(of: " ETA ") {
-            tail = tail[..<etaRange.lowerBound]
-        }
-        let value = tail.trimmingCharacters(in: .whitespaces)
-        return value.isEmpty ? nil : value
-    }
-
-    private var downloadProgressCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                ProgressView()
-                    .frame(width: 14, height: 14)
-
-                Text("download.status.running")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-
-                Spacer(minLength: 0)
-            }
-
-            HStack(spacing: 8) {
-                Text(selectedPreset.title)
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background(accentColor.opacity(0.16))
-                    .foregroundStyle(accentColor)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-
-                Text(verbatim: runningTitleText)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(primaryTextColor)
-                    .lineLimit(1)
-
-                Spacer(minLength: 0)
-            }
-
-            if let fraction = downloadProgressFraction {
-                ProgressView(value: fraction)
-                    .tint(accentColor)
-            }
-
-            if let speedText = downloadSpeedText {
-                HStack(spacing: 8) {
-                    Text(verbatim: speedText)
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(accentColor.opacity(0.14))
-                        .foregroundStyle(accentColor)
-                        .clipShape(RoundedRectangle(cornerRadius: 5))
-
-                    if let line = lastDownloadLineText {
-                        Text(verbatim: line)
-                            .font(.caption2.monospaced())
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-            }
-
-            Text(progressText)
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, minHeight: 130, maxHeight: 180, alignment: .topLeading)
-                .padding(10)
-                .background(cardElementBackground)
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-        }
-        .padding(14)
-        .background(cardBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 14))
-    }
-
-    private var estimatedSizeText: String {
-        if let state = linkPreviewState, case .loaded(_, let preview) = state {
-            if let sizeText = preview.fileSizeText {
-                return sizeText
-            }
-            if preview.isPlaylist, let count = preview.entryCount {
-                if count == 1 {
-                    return String(localized: "download.preview.playlist.one", bundle: .app)
-                }
-                return String(format: String(localized: "download.preview.playlist.many", bundle: .app), count)
-            }
-        }
-        return String(localized: "download.action.unknown_size", bundle: .app)
     }
 
     private func primaryDownloadAction() {
