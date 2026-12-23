@@ -39,7 +39,7 @@ struct LinkPreviewCardView: View {
             RoundedRectangle(cornerRadius: 8)
                 .stroke(borderColor, lineWidth: 1)
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8))
+        .clipShape(RoundedRectangle(cornerRadius: 14))
         .animation(.easeInOut(duration: 0.16), value: state)
     }
 
@@ -119,7 +119,7 @@ struct LinkPreviewCardView: View {
     }
 
     private var borderColor: Color {
-        isInHistory ? Color.orange.opacity(0.45) : Color.blue.opacity(0.28)
+        isInHistory ? Color.orange.opacity(0.45) : Color.gray.opacity(0.18)
     }
 
     private var primaryTextColor: Color {
